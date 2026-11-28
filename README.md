@@ -81,7 +81,7 @@ If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.
 ```bash
 pip install pytest
 python -m pytest        # planner and executor logic, no model or simulator needed (the Nav2 adapter tests need ROS)
-bash scripts/test.sh    # inside the built ROS workspace: 210 tests
+bash scripts/test.sh    # inside the built ROS workspace: 227 tests
 ```
 
 The planner tests use a scripted stand-in for the model. The Ollama client is tested against a throwaway local HTTP server.
