@@ -41,7 +41,7 @@ def test_sends_a_structured_zero_temperature_request(server):
     path, body = server["requests"][0]
     assert path == "/api/chat"
     assert body["model"] == "tiny" and body["stream"] is False
-    assert body["format"] == PLAN_SCHEMA and body["options"] == {"temperature": 0}
+    assert body["format"] == PLAN_SCHEMA and body["options"] == {"temperature": 0, "num_predict": 600}
     assert body["messages"] == [{"role": "user", "content": "hi"}]
 
 
@@ -61,6 +61,16 @@ def test_unexpected_replies_become_planner_unavailable(server, body):
 def test_connection_refused_becomes_planner_unavailable():
     with pytest.raises(PlannerUnavailable, match="could not reach"):
         OllamaClient(model="tiny", base_url="http://127.0.0.1:9", timeout=2).chat([], PLAN_SCHEMA)
+
+
+def test_the_reply_length_can_be_capped(server):
+    OllamaClient(model="tiny", base_url=server["url"], max_tokens=50).chat([], PLAN_SCHEMA)
+    assert server["requests"][0][1]["options"]["num_predict"] == 50
+
+
+def test_the_token_cap_comes_from_the_environment(monkeypatch):
+    monkeypatch.setenv("LLM_COMMANDER_MAX_TOKENS", "123")
+    assert OllamaClient().max_tokens == 123
 
 
 def test_model_and_url_come_from_the_environment(monkeypatch):

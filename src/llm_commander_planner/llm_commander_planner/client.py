@@ -18,12 +18,19 @@ class ChatClient(Protocol):
 
 
 class OllamaClient:
-    """Ollama's chat endpoint with structured output and temperature 0."""
+    """Ollama's chat endpoint with structured output and temperature 0.
 
-    def __init__(self, model: str | None = None, base_url: str | None = None, timeout: float = 120.0):
+    ``max_tokens`` caps the reply. A small model can fall into a loop and emit steps forever
+    (seen with "open the door"); the cap cuts that off in seconds instead of at the timeout,
+    and the truncated JSON then fails validation like any other bad answer.
+    """
+
+    def __init__(self, model: str | None = None, base_url: str | None = None, timeout: float = 120.0,
+                 max_tokens: int | None = None):
         self.model = model or os.environ.get("LLM_COMMANDER_MODEL", "qwen2.5:1.5b-instruct")
         self.base_url = (base_url or os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")).rstrip("/")
         self.timeout = timeout
+        self.max_tokens = max_tokens or int(os.environ.get("LLM_COMMANDER_MAX_TOKENS", "600"))
 
     def chat(self, messages: list[dict], schema: dict) -> str:
         body = json.dumps(
@@ -32,7 +39,7 @@ class OllamaClient:
                 "messages": messages,
                 "stream": False,
                 "format": schema,
-                "options": {"temperature": 0},
+                "options": {"temperature": 0, "num_predict": self.max_tokens},
             }
         ).encode()
         request = urllib.request.Request(
