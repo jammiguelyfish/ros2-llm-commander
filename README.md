@@ -2,7 +2,7 @@
 
 Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2.
 
-> **Status: work in progress.** The planner (sentence → validated plan) is done and tested. The ROS 2 executor, simulation launch files, evaluation and CI are still to come. See [Roadmap](#roadmap).
+> **Status: work in progress.** A sentence now drives a simulated robot end to end (planner, validator, executor, Nav2). Stop-while-moving, a command-line tool, evaluation and CI are still to come. See [Roadmap](#roadmap).
 
 ```
 "go to the kitchen, wait 5 seconds, then come back to the dock"
@@ -12,7 +12,7 @@ Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) 
   sentence ──▶ model ──▶ JSON ──▶ validator ──▶ plan / refuse / ask a question
         │
         ▼
-  executor (ROS 2 action server)  Nav2 on a simulated TurtleBot3        [not built yet]
+  executor (ROS 2 action server)  Nav2 on a simulated TurtleBot3 (loopback simulator)
 ```
 
 ## Design rules
@@ -43,11 +43,28 @@ outcome.steps   # (Step(navigate_to, kitchen), Step(wait, 5.0), Step(navigate_to
 
 Settings: `LLM_COMMANDER_MODEL` (default `qwen2.5:1.5b-instruct`) and `OLLAMA_BASE_URL` (default `http://localhost:11434`).
 
+## Try it (Ubuntu 24.04, ROS 2 Jazzy, Nav2, Ollama)
+
+```bash
+bash scripts/build.sh                          # colcon build
+source install/setup.bash
+ros2 launch llm_commander_bringup sim.launch.py        # Nav2 loopback simulator + commander (add use_rviz:=True to watch)
+
+# in another terminal
+ros2 action send_goal --feedback /execute_command llm_commander_interfaces/action/ExecuteCommand   "{command: 'go to the kitchen, wait 2 seconds, then come back to the dock'}"
+```
+
+Feedback reports `planning`, then each step as `running` and `done`. The result says whether the plan ran (`success`), an `outcome` (`done`, `failed`, `refused`, `clarify`, `stop`, `unavailable`, `canceled`) and a `message`. `scripts/e2e_check.sh "<command>" ...` launches everything, sends commands and prints the feedback. Places and their map coordinates live in `src/llm_commander_bringup/config/places.yaml`; the model only ever sees the names.
+
+If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.wslconfig` so both share `localhost`.
+
 ## Tests
+
 
 ```bash
 pip install pytest
-python -m pytest        # 121 tests, no model and no ROS needed
+python -m pytest        # planner and executor logic, no model or simulator needed (the Nav2 adapter tests need ROS)
+bash scripts/test.sh    # inside the built ROS workspace: 173 tests
 ```
 
 The planner tests use a scripted stand-in for the model. The Ollama client is tested against a throwaway local HTTP server.
@@ -62,7 +79,7 @@ A spot check with `qwen2.5:1.5b-instruct` (12 commands, not a benchmark):
 ## Roadmap
 
 - [x] **M1: planner.** Schema, validator, prompt, Ollama client, stop handling, tests.
-- [ ] **M2: executor.** ROS 2 action server that runs plans through Nav2 on a simulated TurtleBot3.
+- [x] **M2: executor.** `execute_command` action server that runs plans through Nav2 on a simulated TurtleBot3, with per-step feedback.
 - [ ] **M3: stop, failures, CLI.** Cancel mid-plan, report blocked paths, `ask` command.
 - [ ] **M4: evaluation.** About 40 commands scored for plan accuracy and refusals.
 - [ ] **M5: packaging.** Docker, CI, demo GIF.

@@ -1,0 +1,24 @@
+# Named places on the Nav2 tb3_sandbox map (a small hexagonal room with a 3x3 grid of pillars).
+# Coordinates are in the "map" frame, in metres; yaw is in radians (0 faces +x, counter-clockwise).
+# Only the executor reads the numbers. The language model only ever sees the names and aliases.
+places:
+  dock:
+    x: -2.0
+    y: -0.5
+    yaw: 0.0
+    aliases: [charging station, home, base]
+  kitchen:
+    x: 1.6
+    y: 0.55
+    yaw: 0.0
+    aliases: [cooking area]
+  office:
+    x: -0.55
+    y: 1.9
+    yaw: 1.5708
+    aliases: [workroom, desk]
+  living room:
+    x: -0.55
+    y: -1.9
+    yaw: -1.5708
+    aliases: [lounge, sitting room]

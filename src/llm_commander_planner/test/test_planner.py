@@ -1,12 +1,8 @@
 import pytest
 
-from conftest import ScriptedClient, plan_json
 from llm_commander_planner import CLARIFY, PLAN, REFUSE, STOP, PLAN_SCHEMA, Planner, PlannerUnavailable, Step, is_stop
 from llm_commander_planner.planner import GIVE_UP, parse_json_object
-
-
-def nav(place):
-    return {"action": "navigate_to", "place": place}
+from llm_commander_planner.testing import nav, plan_json
 
 
 class TestHappyPath:

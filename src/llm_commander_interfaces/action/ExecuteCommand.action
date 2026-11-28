@@ -1,0 +1,18 @@
+# Goal: a plain-English command, for example "go to the kitchen, wait 5 seconds, then come back".
+string command
+---
+# Result
+# success: the plan ran to the end (or the robot was told to stop).
+# outcome: done, failed, canceled, refused, clarify, stop or unavailable.
+# message: what happened, or the reason, or the question to ask the user.
+bool success
+string outcome
+string message
+uint32 steps_completed
+---
+# Feedback
+# step_index is 0 while the command is being planned, then 1..step_count.
+uint32 step_index
+uint32 step_count
+string step
+string status
