@@ -8,7 +8,7 @@ from llm_commander_planner.plan import NAVIGATE_TO, ROTATE
 
 from .runner import Feedback, RunResult, Robot, run_plan
 
-NAV_DOWN_MESSAGE = "Navigation isn't running, so I can't drive anywhere. Start Nav2 and try again."
+NAV_DOWN_MESSAGE = "Navigation isn't ready, so I can't drive anywhere. If the simulation just started, wait a few seconds and try again."
 UNAVAILABLE_MESSAGE = "I can't reach the language model right now, so I can't plan that. Is Ollama running?"
 
 

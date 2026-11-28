@@ -20,6 +20,7 @@ setup(
     entry_points={
         "console_scripts": [
             "commander_node = llm_commander_executor.commander_node:main",
+            "ask = llm_commander_executor.ask:main",
         ],
     },
 )

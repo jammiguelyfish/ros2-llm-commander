@@ -2,7 +2,7 @@
 
 Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2.
 
-> **Status: work in progress.** A sentence now drives a simulated robot end to end (planner, validator, executor, Nav2). Stop-while-moving, a command-line tool, evaluation and CI are still to come. See [Roadmap](#roadmap).
+> **Status: work in progress.** A sentence drives a simulated robot end to end (planner, validator, executor, Nav2), and the robot can be stopped or canceled mid-plan. The evaluation, Docker and CI are still to come. See [Roadmap](#roadmap).
 
 ```
 "go to the kitchen, wait 5 seconds, then come back to the dock"
@@ -51,10 +51,27 @@ source install/setup.bash
 ros2 launch llm_commander_bringup sim.launch.py        # Nav2 loopback simulator + commander (add use_rviz:=True to watch)
 
 # in another terminal
-ros2 action send_goal --feedback /execute_command llm_commander_interfaces/action/ExecuteCommand   "{command: 'go to the kitchen, wait 2 seconds, then come back to the dock'}"
+ros2 run llm_commander_executor ask "go to the kitchen, wait 2 seconds, then come back to the dock"
 ```
 
-Feedback reports `planning`, then each step as `running` and `done`. The result says whether the plan ran (`success`), an `outcome` (`done`, `failed`, `refused`, `clarify`, `stop`, `unavailable`, `canceled`) and a `message`. `scripts/e2e_check.sh "<command>" ...` launches everything, sends commands and prints the feedback. Places and their map coordinates live in `src/llm_commander_bringup/config/places.yaml`; the model only ever sees the names.
+```
+planning...
+[1/3] go to kitchen
+[2/3] wait 2 s
+[3/3] go to dock
+ok: Done.
+```
+
+`ask` exits 0 when the plan ran, 1 otherwise (refused, a question, failed, canceled), 2 if the commander is not running. **Ctrl+C cancels the command** and the robot stops. From another terminal, `ask "stop"` stops whatever is running. The raw action also works: `ros2 action send_goal --feedback /execute_command llm_commander_interfaces/action/ExecuteCommand "{command: 'stop'}"`.
+
+**Stopping and cancelling**
+
+- One command runs at a time. A second one is refused ("The robot is busy") rather than queued, except `stop`, which is always let through.
+- `stop` never goes through the model and never touches the robot itself: it raises a flag, and the thread running the plan cancels its own Nav2 goal. That keeps every robot call on one thread.
+- A step that fails ends the plan and names the step and the reason in words (`that spot is outside the map`, `no valid path found`...), translated from Nav2's error codes.
+- Commands that need to drive wait for Nav2 to be active; if it is not yet, the answer is "Navigation isn't ready... wait a few seconds". Commands that only talk or wait still run.
+
+Feedback reports `planning`, then each step as `running` and `done`. The result says whether the plan ran (`success`), an `outcome` (`done`, `failed`, `refused`, `clarify`, `stop`, `unavailable`, `canceled`) and a `message`. `scripts/e2e_check.sh "<command>" ...` launches everything, sends commands and prints the feedback; `scripts/e2e_m3.sh` checks every place, stop while moving, Ctrl+C, the busy refusal and an unreachable place. Places and their map coordinates live in `src/llm_commander_bringup/config/places.yaml`; the model only ever sees the names.
 
 If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.wslconfig` so both share `localhost`.
 
@@ -64,7 +81,7 @@ If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.
 ```bash
 pip install pytest
 python -m pytest        # planner and executor logic, no model or simulator needed (the Nav2 adapter tests need ROS)
-bash scripts/test.sh    # inside the built ROS workspace: 173 tests
+bash scripts/test.sh    # inside the built ROS workspace: 200 tests
 ```
 
 The planner tests use a scripted stand-in for the model. The Ollama client is tested against a throwaway local HTTP server.
@@ -80,7 +97,7 @@ A spot check with `qwen2.5:1.5b-instruct` (12 commands, not a benchmark):
 
 - [x] **M1: planner.** Schema, validator, prompt, Ollama client, stop handling, tests.
 - [x] **M2: executor.** `execute_command` action server that runs plans through Nav2 on a simulated TurtleBot3, with per-step feedback.
-- [ ] **M3: stop, failures, CLI.** Cancel mid-plan, report blocked paths, `ask` command.
+- [x] **M3: stop, failures, CLI.** Stop and Ctrl+C while moving, reasons for failed steps, a `ask` command-line tool.
 - [ ] **M4: evaluation.** About 40 commands scored for plan accuracy and refusals.
 - [ ] **M5: packaging.** Docker, CI, demo GIF.
 

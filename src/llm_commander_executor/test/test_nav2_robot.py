@@ -62,6 +62,56 @@ class FakeNavigator:
         return TaskResult.CANCELED if self._canceled else self.result
 
 
+class _Wrapped:
+    def __init__(self, result):
+        self._result = result
+
+    def result(self):
+        class Outer:
+            pass
+
+        outer = Outer()
+        outer.result = self._result
+        return outer
+
+
+def test_failure_includes_nav2s_own_explanation():
+    class Result:
+        error_code = 205
+        error_msg = "no valid path found"
+
+    nav = FakeNavigator(result=TaskResult.FAILED)
+    nav.result_future = _Wrapped(Result())
+    result = robot_for(nav).navigate_to("kitchen", lambda: False)
+    assert result.status == FAILED
+    assert result.detail == "Nav2 could not finish reaching kitchen (no valid path found)"
+
+
+@pytest.mark.parametrize("code,words", [
+    (204, "that spot is outside the map"),
+    (206, "that spot is blocked"),
+    (208, "no valid path found"),
+    (105, "it could not make progress"),
+    (7777, "Nav2 error code 7777"),
+])
+def test_error_codes_become_words(code, words):
+    class Result:
+        error_code = code
+        error_msg = ""
+
+    nav = FakeNavigator(result=TaskResult.FAILED)
+    nav.result_future = _Wrapped(Result())
+    detail = robot_for(nav).navigate_to("kitchen", lambda: False).detail
+    assert detail.startswith("Nav2 could not finish reaching kitchen (") and words in detail
+
+
+def test_failure_message_survives_a_navigator_without_details():
+    # FakeNavigator has no result_future at all: the explanation is optional
+    assert robot_for(FakeNavigator(result=TaskResult.FAILED)).navigate_to("kitchen", lambda: False).detail == (
+        "Nav2 could not finish reaching kitchen"
+    )
+
+
 def robot_for(nav, said=None):
     return Nav2Robot(nav, PLACES, say=(said.append if said is not None else (lambda t: None)), sleep=lambda s: None)
 
@@ -78,7 +128,7 @@ def test_navigate_sends_the_place_pose_in_the_map_frame():
 
 def test_a_goal_nav2_rejects_fails_the_step():
     result = robot_for(FakeNavigator(accept=False)).navigate_to("kitchen", lambda: False)
-    assert result.status == FAILED and "rejected" in result.detail
+    assert result.status == FAILED and "rejected" in result.detail and "fully started" in result.detail
 
 
 def test_nav2_failure_is_reported_with_what_was_being_attempted():
