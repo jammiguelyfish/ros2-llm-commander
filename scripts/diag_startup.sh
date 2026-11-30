@@ -19,7 +19,7 @@ ros2 run llm_commander_executor ask "go to the kitchen" 2>&1 | grep -v RTPS_TRAN
 echo "=== a command that does not need navigation, same moment"
 ros2 run llm_commander_executor ask "say hello" 2>&1 | grep -v RTPS_TRANSPORT
 echo "=== waiting for Nav2 to become active..."
-for _ in $(seq 1 90); do timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q "active" && break; sleep 2; done
+for _ in $(seq 1 90); do timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q '^active' && break; sleep 2; done
 sleep 3
 echo "=== same command once Nav2 is active"
 ros2 run llm_commander_executor ask "go to the kitchen" 2>&1 | grep -v RTPS_TRANSPORT

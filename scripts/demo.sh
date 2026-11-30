@@ -29,7 +29,7 @@ pause() { echo; read -r -p "[Enter] $1 " _; }
 ros2 launch llm_commander_bringup sim.launch.py use_rviz:=True > /tmp/demo_launch.log 2>&1 &
 echo "Starting RViz, Nav2 and the commander (about 30 s)..."
 for _ in $(seq 1 90); do
-  timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active && break
+  timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q '^active' && break
   sleep 2
 done
 sleep 5

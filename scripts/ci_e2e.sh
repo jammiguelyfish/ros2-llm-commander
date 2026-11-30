@@ -2,11 +2,13 @@
 # End-to-end check with no language model: a fake Ollama, the Nav2 loopback simulator, the commander
 # and the `ask` tool, all running together. Used by CI, and works locally after scripts/build.sh:
 #   bash scripts/ci_e2e.sh
+# Inside the Docker image the workspace lives elsewhere; point at it with WS_SETUP:
+#   docker run --rm -v "$PWD:/repo" -w /repo -e WS_SETUP=/ws/install/setup.bash ros2-llm-commander bash scripts/ci_e2e.sh
 # Exits 0 only if every check passes.
 # No `set -o pipefail`: `grep -q` closes a pipe early, which would make a successful match look like a failure.
 cd "$(dirname "$0")/.."
 source /opt/ros/jazzy/setup.bash
-source install/setup.bash
+source "${WS_SETUP:-install/setup.bash}"
 export TURTLEBOT3_MODEL=waffle
 OUT=${CI_E2E_DIR:-/tmp/ci_e2e}
 mkdir -p "$OUT"
@@ -56,7 +58,7 @@ for attempt in 1 2 3; do
   for _ in $(seq 1 60); do
     state=$(timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null)
     actions=$(timeout 10 ros2 action list 2>/dev/null)
-    if [[ $state == *active* && $actions == *"/execute_command"* ]]; then READY=1; break; fi
+    if [[ $state == active* && $actions == *"/execute_command"* ]]; then READY=1; break; fi
     sleep 2
   done
   [ "$READY" -eq 1 ] && break
@@ -67,6 +69,15 @@ for attempt in 1 2 3; do
 done
 if [ "$READY" -ne 1 ]; then echo "FAIL: Nav2 did not become active after 3 attempts"; exit 1; fi
 sleep 3
+
+# The ros2 CLI is occasionally slow to discover a node on a loaded machine, so try a few times.
+timeout_param=""
+for _ in 1 2 3; do
+  timeout_param=$(timeout 20 ros2 param get /bt_navigator default_server_timeout 2>/dev/null)
+  [[ $timeout_param == *"value is:"* ]] && break
+  sleep 3
+done
+if [[ $timeout_param == *"value is: 500"* ]]; then pass "Nav2 server timeout raised by the launch file"; else fail "Nav2 server timeout not applied (got: '${timeout_param:-no answer}')"; fi
 
 t_ask "drive to one place"        0 "ok: Done."           go to the kitchen
 t_ask "plan with a wait"          0 "[2/3] wait 2 s"      go to the office, wait 2 seconds, then go to the dock

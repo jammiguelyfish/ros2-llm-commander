@@ -11,14 +11,28 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetE
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from nav2_common.launch import RewrittenYaml
 
 
 def generate_launch_description():
     bringup = get_package_share_directory("llm_commander_bringup")
     nav2 = get_package_share_directory("nav2_bringup")
 
+    # Nav2's behaviour tree gives its planner and controller only 20 ms to acknowledge a goal. On a busy
+    # machine (a laptop running Docker) that is too short and the first goal fails with "Timed out while
+    # waiting for action server to acknowledge goal request". Raise just that value; keep every other default.
+    nav2_params = RewrittenYaml(
+        source_file=LaunchConfiguration("nav2_params_file"),
+        param_rewrites={"default_server_timeout": LaunchConfiguration("server_timeout_ms")},
+        convert_types=True,
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument("use_rviz", default_value="False", description="Open RViz"),
+        DeclareLaunchArgument("nav2_params_file", default_value=os.path.join(nav2, "params", "nav2_params.yaml"),
+                              description="Nav2 parameters to start from"),
+        DeclareLaunchArgument("server_timeout_ms", default_value="500",
+                              description="How long Nav2's behaviour tree waits for its servers to acknowledge a goal"),
         DeclareLaunchArgument("places_file", default_value=os.path.join(bringup, "config", "places.yaml")),
         DeclareLaunchArgument("model", default_value="", description="Ollama model (default: qwen2.5:1.5b-instruct)"),
         # Nav2 normally loads its nodes into one "composition" container through a ROS service. When that
@@ -31,6 +45,7 @@ def generate_launch_description():
             launch_arguments={
                 "use_rviz": LaunchConfiguration("use_rviz"),
                 "use_composition": LaunchConfiguration("use_composition"),
+                "params_file": nav2_params,
             }.items(),
         ),
         Node(

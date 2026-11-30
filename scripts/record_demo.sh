@@ -35,7 +35,7 @@ ros2 launch llm_commander_bringup sim.launch.py > /tmp/record_demo_launch.log 2>
 echo "waiting for Nav2..."
 for _ in $(seq 1 90); do
   state=$(timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null)
-  [[ $state == *active* ]] && break
+  [[ $state == active* ]] && break
   sleep 2
 done
 sleep 4

@@ -14,7 +14,7 @@ places:
   faraway: {x: 40.0, y: 40.0}
 EOF
 ros2 launch llm_commander_bringup sim.launch.py places_file:=/tmp/unreachable_places.yaml > /tmp/unreachable_launch.log 2>&1 &
-for _ in $(seq 1 90); do timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q active && break; sleep 2; done
+for _ in $(seq 1 90); do timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null | grep -q '^active' && break; sleep 2; done
 sleep 3
 echo "=== go to faraway"; ros2 run llm_commander_executor ask "go to faraway" 2>&1 | grep -v RTPS_TRANSPORT
 echo "=== go to the dock"; ros2 run llm_commander_executor ask "go to the dock" 2>&1 | grep -v RTPS_TRANSPORT

@@ -4,7 +4,7 @@
 #   docker compose down            (add -v to also delete the downloaded model)
 services:
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.19   # pinned to the version scripts/docker_e2e.sh last passed with
     volumes:
       - ollama-models:/root/.ollama
     healthcheck:
@@ -14,7 +14,7 @@ services:
       retries: 12
 
   model:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.19
     depends_on:
       ollama:
         condition: service_healthy
@@ -30,6 +30,13 @@ services:
         condition: service_completed_successfully
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
+    # healthy = Nav2's navigator is active, so commands that drive will be accepted
+    healthcheck:
+      test: ["CMD-SHELL", "/entrypoint.sh ros2 lifecycle get /bt_navigator | grep -q '^active'"]
+      interval: 10s
+      timeout: 10s
+      start_period: 60s
+      retries: 12
 
 volumes:
   ollama-models:

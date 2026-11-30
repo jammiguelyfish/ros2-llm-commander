@@ -72,7 +72,9 @@ docker compose exec robot /entrypoint.sh ros2 run llm_commander_executor ask "go
 docker compose down               # add -v to also delete the downloaded model
 ```
 
-The image has no GUI. `ask` is the way in. CI builds the image on every push and checks that it contains the packages and that `ask` starts; **the full compose stack with Ollama has not been run end to end**, so treat it as untested until you have tried it.
+The image has no GUI. `ask` is the way in. The robot container runs as a non-root user and reports **healthy** once Nav2's navigator is active (`docker compose ps`), so wait for that before sending commands. The Ollama image is pinned to the version the stack was tested with.
+
+`bash scripts/docker_e2e.sh` checks the whole compose stack with the real model: the model is in the Ollama volume, the robot becomes healthy, it drives, runs a plan with a wait, accepts `stop` with nothing running and in the middle of a plan (and the running command is canceled), and runs as non-root. It passed on Docker Desktop for Windows, with the model answering on CPU inside Docker. It is not part of CI, because it downloads the model.
 
 ### Natively (Ubuntu 24.04, ROS 2 Jazzy, Nav2, Ollama)
 
@@ -98,9 +100,9 @@ Feedback reports `planning`, then each step as `running` and `done`. The result 
 
 If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.wslconfig` so both share `localhost`.
 
+Launch arguments: `use_rviz` (default `False`), `places_file`, `model`, and `server_timeout_ms` (default `500`). The last one is how long Nav2's behaviour tree waits for its planner and controller to acknowledge a goal. Nav2's own default is 20 ms, which made the first goal fail on a busy machine (Nav2 inside Docker Desktop); the launch file raises only that value and keeps every other Nav2 default.
+
 ## Tests and CI
-
-
 
 ```bash
 pip install pytest
@@ -114,7 +116,7 @@ GitHub Actions runs three jobs on every push:
 
 1. **Logic tests**, no ROS: planner, validator, scoring, gate, fake model.
 2. **ROS 2 Jazzy**: builds the workspace, runs the whole suite (including the Nav2 adapter), then runs `scripts/ci_e2e.sh`: the real simulator, Nav2, commander and `ask` together, with `scripts/fake_ollama.py` standing in for the model. It checks driving, a plan with a wait, speaking, turning, a refusal, stop with nothing running, **stop while moving**, and the busy refusal.
-3. **Docker**: builds the image and checks that it contains the packages.
+3. **Docker**: validates the compose file, builds the image, checks that it contains all four packages, then runs the same `scripts/ci_e2e.sh` **inside the shipped image**, so the image itself is tested, not just built.
 
 `scripts/fake_ollama.py` is a keyword-rule stub, not a language model. It exists so the whole stack can be tested on a machine with no model.
 

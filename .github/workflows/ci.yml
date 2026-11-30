@@ -40,12 +40,16 @@ jobs:
         run: bash scripts/ci_e2e.sh
 
   docker:
-    name: Docker image builds
+    name: Docker image, end to end inside it
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: docker compose config --quiet
       - run: docker build -t ros2-llm-commander .
-      - name: Image contains the packages and the entry point works
+      - name: Image contains all four packages
         run: |
-          docker run --rm ros2-llm-commander ros2 pkg list | grep -E '^llm_commander_(planner|interfaces|executor|bringup)$' | sort
-          docker run --rm ros2-llm-commander ros2 run llm_commander_executor ask --wait 1 "go to the kitchen" || test $? -eq 2
+          count=$(docker run --rm ros2-llm-commander ros2 pkg list | grep -cE '^llm_commander_(planner|interfaces|executor|bringup)$')
+          echo "found $count of 4 packages"; test "$count" -eq 4
+      - name: End to end inside the image (simulator + commander + ask, fake model)
+        run: docker run --rm -v "$PWD:/repo" -w /repo -e WS_SETUP=/ws/install/setup.bash ros2-llm-commander bash scripts/ci_e2e.sh
