@@ -4,6 +4,10 @@
 
 Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2. Everything runs locally and for free: no cloud, no paid APIs.
 
+![A recorded run: the robot drives to the kitchen and back, turns, refuses "open the door", and is stopped part-way through a four-room plan](docs/demo.gif)
+
+*A real run with the default 1.5B model, replayed from the simulator's recorded poses on the Nav2 map (it is drawn from data, not a screen recording). Regenerate it with `scripts/record_demo.sh` and `scripts/make_replay_gif.py`. `scripts/demo.sh` runs the same commands live with RViz.*
+
 It runs on a **simulated** TurtleBot3 (Nav2's loopback simulator). There is no real-robot code here, and the language model is small, so read [Limitations](#limitations) and the [evaluation](#evaluation) before trusting it with anything.
 
 ```
@@ -153,8 +157,8 @@ What this shows:
 - [x] **M2: executor.** `execute_command` action server that runs plans through Nav2 on a simulated TurtleBot3, with per-step feedback.
 - [x] **M3: stop, failures, CLI.** Stop and Ctrl+C while moving, reasons for failed steps, a `ask` command-line tool.
 - [x] **M4: evaluation.** 57 hand-written commands scored for plan accuracy, refusals and speed ([results](eval/results.md)).
-- [x] **M5: packaging.** CI with an end-to-end run, Docker image and compose file, guided demo script (`scripts/demo.sh`).
-- [ ] **Later:** a recorded demo GIF, Gazebo with physics, a larger model comparison, a web panel.
+- [x] **M5: packaging.** CI with an end-to-end run, Docker image and compose file, a replay GIF of a recorded run, a guided live demo with RViz (`scripts/demo.sh`).
+- [ ] **Later:** Gazebo with physics, a larger model comparison, a web panel.
 
 Developed with ROS 2 Jazzy on Ubuntu 24.04 (WSL). Simulation uses Nav2's loopback simulator.
 

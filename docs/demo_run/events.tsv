@@ -1,0 +1,22 @@
+1796020122.686503383	cmd	go to the kitchen, wait 3 seconds, then come back to the dock
+1796020127.893589336	out	planning...
+1796020134.584684570	out	[1/3] go to kitchen
+1796020150.843231084	out	[2/3] wait 3 s
+1796020153.844823999	out	[3/3] go to dock
+1796020171.822961090	out	ok: Done.
+1796020174.064811676	cmd	turn left 90 degrees and say hello
+1796020179.505479132	out	planning...
+1796020180.118346013	out	[1/2] rotate 90 degrees left
+1796020181.932859564	out	[2/2] say 'Hello'
+1796020182.035503290	out	ok: Done.
+1796020184.276549736	cmd	open the door
+1796020190.724208593	out	planning...
+1796020205.196585387	out	refused: I couldn't turn that into a safe plan. Please say it another way.
+1796020207.430941575	cmd	go to the office, then the living room, then the kitchen, then the dock
+1796020215.499925041	out	planning...
+1796020216.377662127	out	[1/4] go to office
+1796020227.162914159	out	[2/4] go to living room
+1796020230.716153393	cmd	stop
+1796020236.237299694	out	[2/4] go to living room: canceled
+1796020236.292356530	out	canceled: Stopped.
+1796020236.363427520	out	ok: Stopping.
