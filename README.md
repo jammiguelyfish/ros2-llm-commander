@@ -1,8 +1,23 @@
 # ros2-llm-commander
 
-Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2.
+[![CI](https://github.com/jammiguelyfish/ros2-llm-commander/actions/workflows/ci.yml/badge.svg)](https://github.com/jammiguelyfish/ros2-llm-commander/actions/workflows/ci.yml)
 
-> **Status: work in progress.** A sentence drives a simulated robot end to end (planner, validator, executor, Nav2), and the robot can be stopped or canceled mid-plan. The evaluation is done; Docker, CI and a demo GIF are still to come. See [Roadmap](#roadmap).
+Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2. Everything runs locally and for free: no cloud, no paid APIs.
+
+It runs on a **simulated** TurtleBot3 (Nav2's loopback simulator). There is no real-robot code here, and the language model is small, so read [Limitations](#limitations) and the [evaluation](#evaluation) before trusting it with anything.
+
+```
+$ ask "go to the kitchen, wait 3 seconds, then come back to the dock"
+planning...
+[1/3] go to kitchen
+[2/3] wait 3 s
+[3/3] go to dock
+ok: Done.
+
+$ ask "open the door"
+planning...
+refused: I can't open doors. I can only drive, turn, wait and speak.
+```
 
 ```
 "go to the kitchen, wait 5 seconds, then come back to the dock"
@@ -43,23 +58,27 @@ outcome.steps   # (Step(navigate_to, kitchen), Step(wait, 5.0), Step(navigate_to
 
 Settings: `LLM_COMMANDER_MODEL` (default `qwen2.5:1.5b-instruct`) and `OLLAMA_BASE_URL` (default `http://localhost:11434`).
 
-## Try it (Ubuntu 24.04, ROS 2 Jazzy, Nav2, Ollama)
+## Quick start
+
+### With Docker
+
+```bash
+docker compose up --build -d      # builds the robot image, starts Ollama and downloads the model (several GB the first time)
+docker compose exec robot /entrypoint.sh ros2 run llm_commander_executor ask "go to the kitchen"
+docker compose down               # add -v to also delete the downloaded model
+```
+
+The image has no GUI. `ask` is the way in. CI builds the image on every push and checks that it contains the packages and that `ask` starts; **the full compose stack with Ollama has not been run end to end**, so treat it as untested until you have tried it.
+
+### Natively (Ubuntu 24.04, ROS 2 Jazzy, Nav2, Ollama)
 
 ```bash
 bash scripts/build.sh                          # colcon build
 source install/setup.bash
 ros2 launch llm_commander_bringup sim.launch.py        # Nav2 loopback simulator + commander (add use_rviz:=True to watch)
 
-# in another terminal
+# in another terminal (with Ollama running and `ollama pull qwen2.5:1.5b-instruct` done)
 ros2 run llm_commander_executor ask "go to the kitchen, wait 2 seconds, then come back to the dock"
-```
-
-```
-planning...
-[1/3] go to kitchen
-[2/3] wait 2 s
-[3/3] go to dock
-ok: Done.
 ```
 
 `ask` exits 0 when the plan ran, 1 otherwise (refused, a question, failed, canceled), 2 if the commander is not running. **Ctrl+C cancels the command** and the robot stops. From another terminal, `ask "stop"` stops whatever is running. The raw action also works: `ros2 action send_goal --feedback /execute_command llm_commander_interfaces/action/ExecuteCommand "{command: 'stop'}"`.
@@ -75,16 +94,25 @@ Feedback reports `planning`, then each step as `running` and `done`. The result 
 
 If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.wslconfig` so both share `localhost`.
 
-## Tests
+## Tests and CI
+
 
 
 ```bash
 pip install pytest
 python -m pytest        # planner and executor logic, no model or simulator needed (the Nav2 adapter tests need ROS)
-bash scripts/test.sh    # inside the built ROS workspace: 227 tests
+bash scripts/test.sh    # inside the built ROS workspace (236 tests in CI)
 ```
 
 The planner tests use a scripted stand-in for the model. The Ollama client is tested against a throwaway local HTTP server.
+
+GitHub Actions runs three jobs on every push:
+
+1. **Logic tests**, no ROS: planner, validator, scoring, gate, fake model.
+2. **ROS 2 Jazzy**: builds the workspace, runs the whole suite (including the Nav2 adapter), then runs `scripts/ci_e2e.sh`: the real simulator, Nav2, commander and `ask` together, with `scripts/fake_ollama.py` standing in for the model. It checks driving, a plan with a wait, speaking, turning, a refusal, stop with nothing running, **stop while moving**, and the busy refusal.
+3. **Docker**: builds the image and checks that it contains the packages.
+
+`scripts/fake_ollama.py` is a keyword-rule stub, not a language model. It exists so the whole stack can be tested on a machine with no model.
 
 ## Evaluation
 
@@ -112,13 +140,21 @@ What this shows:
 - **A runaway reply was found by this run.** For "open the door" the model looped, emitting turn steps without end, and the request ran to the two-minute timeout. The client now caps the reply length (`LLM_COMMANDER_MAX_TOKENS`, default 600); the truncated reply fails validation, gets the retry, and ends in a clean refusal within seconds.
 - **Not tested:** larger models (a 3B or 7B model should do better, but I have not run one), non-English commands, noisy speech-to-text input, or more than four places. 57 commands is a sanity check, not a benchmark.
 
+## Limitations
+
+- **Simulation only.** Nav2's loopback simulator moves the robot without physics. A Gazebo run on WSL did not get localisation working and is in the backlog; nothing here has touched a real robot.
+- **A small model.** The default is a 1.5B-parameter model. It is fast and fits a 4 GB GPU, but it acts on some requests it should refuse (see the evaluation). Treat refusals as best effort. The validator guarantees limits, not judgement.
+- **One command at a time**, English only, four places, no memory of earlier commands, no speech input.
+- **Plans are valid, not necessarily what you meant:** "wait 10 minutes" can come back as a legal two-minute wait.
+
 ## Roadmap
 
 - [x] **M1: planner.** Schema, validator, prompt, Ollama client, stop handling, tests.
 - [x] **M2: executor.** `execute_command` action server that runs plans through Nav2 on a simulated TurtleBot3, with per-step feedback.
 - [x] **M3: stop, failures, CLI.** Stop and Ctrl+C while moving, reasons for failed steps, a `ask` command-line tool.
 - [x] **M4: evaluation.** 57 hand-written commands scored for plan accuracy, refusals and speed ([results](eval/results.md)).
-- [ ] **M5: packaging.** Docker, CI, demo GIF.
+- [x] **M5: packaging.** CI with an end-to-end run, Docker image and compose file, guided demo script (`scripts/demo.sh`).
+- [ ] **Later:** a recorded demo GIF, Gazebo with physics, a larger model comparison, a web panel.
 
 Developed with ROS 2 Jazzy on Ubuntu 24.04 (WSL). Simulation uses Nav2's loopback simulator.
 
