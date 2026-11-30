@@ -120,7 +120,7 @@ Launch arguments: `use_rviz` (default `False`), `places_file`, `model`, `use_web
 ```bash
 pip install pytest
 python -m pytest        # planner and executor logic, no model or simulator needed (the Nav2 adapter tests need ROS)
-bash scripts/test.sh    # inside the built ROS workspace (333 pass)
+bash scripts/test.sh    # inside the built ROS workspace (332 pass in CI)
 node --test "src/llm_commander_web/test/js/*.test.mjs"   # the web page's logic
 ```
 
