@@ -1,0 +1,2 @@
+# Only for scripts/web_browser_check.py (a headless-browser check of the web panel). Not needed to run the robot.
+playwright==1.65.2

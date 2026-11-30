@@ -1,6 +1,7 @@
 # Robot + Ollama, with the model downloaded on first start.
 #   docker compose up --build -d
 #   docker compose exec robot /entrypoint.sh ros2 run llm_commander_executor ask "go to the kitchen"
+#   or open http://localhost:8080 for the web panel
 #   docker compose down            (add -v to also delete the downloaded model)
 services:
   ollama:
@@ -30,6 +31,8 @@ services:
         condition: service_completed_successfully
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
+    ports:
+      - "127.0.0.1:8080:8080"   # the panel can drive the robot: only this machine may open it
     # healthy = Nav2's navigator is active, so commands that drive will be accepted
     healthcheck:
       test: ["CMD-SHELL", "/entrypoint.sh ros2 lifecycle get /bt_navigator | grep -q '^active'"]

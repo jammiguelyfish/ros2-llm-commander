@@ -3,7 +3,7 @@
 # the robot's pose over time, and what `ask` printed, with timestamps.
 #   bash scripts/record_demo.sh [output_dir]        default: docs/demo_run
 # Needs the built workspace and Ollama with the model. No GUI and no screen capture.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 OUT=${1:-docs/demo_run}
 mkdir -p "$OUT"
 EV="$OUT/events.tsv"
@@ -13,14 +13,11 @@ source install/setup.bash
 export TURTLEBOT3_MODEL=waffle
 LONG="go to the office, then the living room, then the kitchen, then the dock"
 
+source scripts/lib.sh
+
 cleanup() {
   [ -n "$REC" ] && kill -INT "$REC" 2>/dev/null
-  pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null
-  pkill -f commander_node 2>/dev/null
-  pkill -f loopback_simulator 2>/dev/null
-  pkill -f component_container 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null
-  pkill -f map_server 2>/dev/null
-  true
+  stop_stack
 }
 trap cleanup EXIT
 
@@ -31,14 +28,8 @@ ask_logged() {
   ros2 run llm_commander_executor ask "$1" 2>&1 | grep --line-buffered -v -e RTPS_TRANSPORT -e '\[ros2run\]' | log_out
 }
 
-ros2 launch llm_commander_bringup sim.launch.py > /tmp/record_demo_launch.log 2>&1 &   # not in OUT: it names the user and host
-echo "waiting for Nav2..."
-for _ in $(seq 1 90); do
-  state=$(timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null)
-  [[ $state == active* ]] && break
-  sleep 2
-done
-sleep 4
+# The launch log stays out of OUT: it names the user and the host.
+start_stack /tmp/record_demo_launch.log use_web:=False || exit 1
 
 python3 scripts/record_run.py --out "$OUT/poses.csv" &
 REC=$!

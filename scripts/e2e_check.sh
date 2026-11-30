@@ -2,24 +2,19 @@
 # End-to-end check: launch the loopback simulator and the commander, send commands, show feedback.
 #   bash scripts/e2e_check.sh "go to the kitchen" "stop"
 # Needs Ollama reachable (see OLLAMA_BASE_URL) and the workspace built (scripts/build.sh).
-set -o pipefail
-cd "$(dirname "$0")/.."
+# No `set -o pipefail`: `grep -q` closes a pipe early, which would make a successful match look like a failure.
+cd "$(dirname "$0")/.." || exit 1
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
 export TURTLEBOT3_MODEL=waffle
 LOG=${E2E_LOG:-/tmp/llm_commander_e2e.log}
 
-cleanup() { pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null; pkill -f loopback_simulator 2>/dev/null; pkill -f component_container 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null; pkill -f map_server 2>/dev/null; true; }
+source scripts/lib.sh
+cleanup() { stop_stack; }
+
 cleanup; sleep 2
 
-ros2 launch llm_commander_bringup sim.launch.py > "$LOG" 2>&1 &
-echo "waiting for Nav2 and the commander..."
-for _ in $(seq 1 60); do
-  if ros2 action list 2>/dev/null | grep -q "^/execute_command$" && ros2 action list 2>/dev/null | grep -q "^/navigate_to_pose$"; then break; fi
-  sleep 2
-done
-sleep 12   # initial pose, costmaps
-ros2 action list 2>&1 | head
+start_stack "$LOG" || { cleanup; exit 1; }
 echo
 
 for command in "$@"; do

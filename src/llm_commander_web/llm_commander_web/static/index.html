@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Commander</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>LLM Commander</h1>
+    <div class="status">
+      <span class="pill" id="link" data-state="connecting">connecting</span>
+      <span class="pill" id="ready" data-state="off">commander not running</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="map-card" aria-label="Map">
+      <canvas id="map" role="img" aria-label="Map of the simulated house with the robot and the named places"></canvas>
+      <p class="hint" id="map-hint">Waiting for the map...</p>
+      <p class="legend"><span class="dot robot"></span>robot <span class="dot place"></span>place (click to use) <span class="line path"></span>planned path</p>
+    </section>
+
+    <section class="console-card" aria-label="Commands">
+      <form id="command-form" autocomplete="off">
+        <label for="command" class="sr-only">Command</label>
+        <input id="command" name="command" maxlength="300" placeholder="go to the kitchen, wait 3 seconds, then come back to the dock" required>
+        <button type="submit" id="send">Send</button>
+        <button type="button" id="stop" class="stop" title="Stop whatever is running">Stop</button>
+      </form>
+      <div class="examples" aria-label="Examples">
+        <button type="button" class="chip">go to the kitchen, wait 3 seconds, then come back to the dock</button>
+        <button type="button" class="chip">turn left 90 degrees and say hello</button>
+        <button type="button" class="chip">go to the office, then the living room, then the kitchen, then the dock</button>
+        <button type="button" class="chip">open the door</button>
+      </div>
+      <ol id="log" class="log" aria-live="polite"></ol>
+      <p class="note">A local model turns each sentence into a plan; a validator checks it before the robot moves. "Stop" skips the model.</p>
+    </section>
+  </main>
+</body>
+</html>

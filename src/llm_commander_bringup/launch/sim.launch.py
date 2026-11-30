@@ -1,6 +1,6 @@
-"""Nav2 on the physics-free loopback simulator, plus the command action server.
+"""Nav2 on the physics-free loopback simulator, plus the command action server and the web panel.
 
-    ros2 launch llm_commander_bringup sim.launch.py
+    ros2 launch llm_commander_bringup sim.launch.py          # then open http://localhost:8080
     ros2 action send_goal --feedback /execute_command llm_commander_interfaces/action/ExecuteCommand "{command: 'go to the kitchen'}"
 """
 import os
@@ -8,6 +8,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -39,6 +40,12 @@ def generate_launch_description():
         # service response is lost, the container stops loading nodes and navigation never starts (seen
         # intermittently under WSL). One process per node avoids the fragile step and starts reliably.
         DeclareLaunchArgument("use_composition", default_value="False", description="Run Nav2 nodes in one container"),
+        DeclareLaunchArgument("use_web", default_value="True", description="Serve the web panel"),
+        DeclareLaunchArgument("web_host", default_value="127.0.0.1",
+                              description="Address the web panel listens on (0.0.0.0 inside a container)"),
+        DeclareLaunchArgument("web_port", default_value="8080"),
+        DeclareLaunchArgument("web_allowed_hosts", default_value="",
+                              description="Extra host names the panel answers to, comma-separated"),
         SetEnvironmentVariable("TURTLEBOT3_MODEL", "waffle"),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(nav2, "launch", "tb3_loopback_simulation.launch.py")),
@@ -57,6 +64,18 @@ def generate_launch_description():
                 "model": LaunchConfiguration("model"),
                 "publish_initial_pose": True,  # the loopback simulator has no AMCL to localise the robot
                 "initial_place": "dock",
+            }],
+        ),
+        Node(
+            package="llm_commander_web",
+            executable="web_node",
+            output="screen",
+            condition=IfCondition(LaunchConfiguration("use_web")),
+            parameters=[{
+                "places_file": LaunchConfiguration("places_file"),
+                "host": LaunchConfiguration("web_host"),
+                "port": LaunchConfiguration("web_port"),
+                "allowed_hosts": LaunchConfiguration("web_allowed_hosts"),
             }],
         ),
     ])

@@ -2,11 +2,15 @@
 
 [![CI](https://github.com/jammiguelyfish/ros2-llm-commander/actions/workflows/ci.yml/badge.svg)](https://github.com/jammiguelyfish/ros2-llm-commander/actions/workflows/ci.yml)
 
-Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2. Everything runs locally and for free: no cloud, no paid APIs.
+Tell a ROS 2 robot what to do in plain English. A local language model (Ollama) turns the sentence into a small plan, a validator checks every step, and the robot carries it out with Nav2. Type commands in the terminal or in a **web panel** that shows the robot live on the map. Everything runs locally and for free: no cloud, no paid APIs.
 
 ![A recorded run: the robot drives to the kitchen and back, turns, refuses "open the door", and is stopped part-way through a four-room plan](docs/demo.gif)
 
 *A real run with the default 1.5B model, replayed from the simulator's recorded poses on the Nav2 map (it is drawn from data, not a screen recording). Regenerate it with `scripts/record_demo.sh` and `scripts/make_replay_gif.py`. `scripts/demo.sh` runs the same commands live with RViz.*
+
+![The web panel: the map with the four places, the robot driving to the office along Nav2's planned path, and the command log](docs/web_panel.png)
+
+*The web panel at `http://localhost:8080`, captured by the headless-browser check while the robot drives to the office.*
 
 It runs on a **simulated** TurtleBot3 (Nav2's loopback simulator). There is no real-robot code here, and the language model is small, so read [Limitations](#limitations) and the [evaluation](#evaluation) before trusting it with anything.
 
@@ -68,20 +72,21 @@ Settings: `LLM_COMMANDER_MODEL` (default `qwen2.5:1.5b-instruct`) and `OLLAMA_BA
 
 ```bash
 docker compose up --build -d      # builds the robot image, starts Ollama and downloads the model (several GB the first time)
+# open http://localhost:8080 for the web panel, or use the terminal:
 docker compose exec robot /entrypoint.sh ros2 run llm_commander_executor ask "go to the kitchen"
 docker compose down               # add -v to also delete the downloaded model
 ```
 
-The image has no GUI. `ask` is the way in. The robot container runs as a non-root user and reports **healthy** once Nav2's navigator is active (`docker compose ps`), so wait for that before sending commands. The Ollama image is pinned to the version the stack was tested with.
+The image has no desktop GUI: use the web panel or `ask`. The panel is published on this machine's `localhost` only. The robot container runs as a non-root user and reports **healthy** once Nav2's navigator is active (`docker compose ps`), so wait for that before sending commands. The Ollama image is pinned to the version the stack was tested with.
 
-`bash scripts/docker_e2e.sh` checks the whole compose stack with the real model: the model is in the Ollama volume, the robot becomes healthy, it drives, runs a plan with a wait, accepts `stop` with nothing running and in the middle of a plan (and the running command is canceled), and runs as non-root. It passed on Docker Desktop for Windows, with the model answering on CPU inside Docker. It is not part of CI, because it downloads the model.
+`bash scripts/docker_e2e.sh` checks the whole compose stack with the real model: the model is in the Ollama volume, the robot becomes healthy, the web panel is published on `localhost` only and works from the host (the same checks as `scripts/web_check.py` in CI, with the real model), it drives, runs a plan with a wait, accepts `stop` with nothing running and in the middle of a plan (and the running command is canceled), and runs as non-root. It passed on Docker Desktop for Windows, with the model answering on CPU inside Docker. It is not part of CI, because it downloads the model.
 
 ### Natively (Ubuntu 24.04, ROS 2 Jazzy, Nav2, Ollama)
 
 ```bash
 bash scripts/build.sh                          # colcon build
 source install/setup.bash
-ros2 launch llm_commander_bringup sim.launch.py        # Nav2 loopback simulator + commander (add use_rviz:=True to watch)
+ros2 launch llm_commander_bringup sim.launch.py        # simulator + Nav2 + commander + web panel on http://localhost:8080 (add use_rviz:=True for RViz)
 
 # in another terminal (with Ollama running and `ollama pull qwen2.5:1.5b-instruct` done)
 ros2 run llm_commander_executor ask "go to the kitchen, wait 2 seconds, then come back to the dock"
@@ -96,27 +101,36 @@ ros2 run llm_commander_executor ask "go to the kitchen, wait 2 seconds, then com
 - A step that fails ends the plan and names the step and the reason in words (`that spot is outside the map`, `no valid path found`...), translated from Nav2's error codes.
 - Commands that need to drive wait for Nav2 to be active; if it is not yet, the answer is "Navigation isn't ready... wait a few seconds". Commands that only talk or wait still run.
 
-Feedback reports `planning`, then each step as `running` and `done`. The result says whether the plan ran (`success`), an `outcome` (`done`, `failed`, `refused`, `clarify`, `stop`, `unavailable`, `canceled`) and a `message`. `scripts/e2e_check.sh "<command>" ...` launches everything, sends commands and prints the feedback; `scripts/e2e_m3.sh` checks every place, stop while moving, Ctrl+C, the busy refusal and an unreachable place. Places and their map coordinates live in `src/llm_commander_bringup/config/places.yaml`; the model only ever sees the names.
+Feedback reports `planning`, then each step as `running` and `done`. The result says whether the plan ran (`success`), an `outcome` (`done`, `failed`, `refused`, `clarify`, `stop`, `unavailable`, `canceled`) and a `message`. `scripts/e2e_check.sh "<command>" ...` launches everything, sends commands and prints the feedback; `scripts/e2e_m3.sh` checks every place, stop while moving, Ctrl+C, the busy refusal and an unreachable place. These scripts start the stack through `scripts/lib.sh`, which restarts Nav2 if its bringup fails (it occasionally does on a loaded machine) and makes sure no simulator process is left behind. Places and their map coordinates live in `src/llm_commander_bringup/config/places.yaml`; the model only ever sees the names.
 
 If ROS runs in WSL and Ollama on Windows, enable `networkingMode=mirrored` in `.wslconfig` so both share `localhost`.
 
-Launch arguments: `use_rviz` (default `False`), `places_file`, `model`, and `server_timeout_ms` (default `500`). The last one is how long Nav2's behaviour tree waits for its planner and controller to acknowledge a goal. Nav2's own default is 20 ms, which made the first goal fail on a busy machine (Nav2 inside Docker Desktop); the launch file raises only that value and keeps every other Nav2 default.
+Launch arguments: `use_rviz` (default `False`), `places_file`, `model`, `use_web` (default `True`), `web_host` (default `127.0.0.1`), `web_port` (default `8080`), `web_allowed_hosts`, and `server_timeout_ms` (default `500`). The last one is how long Nav2's behaviour tree waits for its planner and controller to acknowledge a goal. Nav2's own default is 20 ms, which made the first goal fail on a busy machine (Nav2 inside Docker Desktop); the launch file raises only that value and keeps every other Nav2 default.
+
+## Web panel
+
+`src/llm_commander_web` serves a page that shows the map, the four places, the robot (from TF) and Nav2's planned path as they change, with a command box, example commands, a Stop button and the same log lines `ask` prints. Click a place on the map to fill in "go to the ...".
+
+- **Just another client.** The panel sends commands to the same `execute_command` action as `ask`, so the validator, the one-command-at-a-time rule and "stop skips the model" all apply unchanged.
+- **Small and dependency-free.** A ROS 2 node runs a standard-library HTTP server in a background thread. The page gets live updates over Server-Sent Events: on connect, a snapshot taken under the same lock as the subscription, so no event is lost between the two. The front end is plain JavaScript modules with no build step. A tab that falls behind is dropped and reconnects, so it never slows the ROS thread.
+- **Careful about who can drive the robot.** By default it listens on `127.0.0.1`. It only answers requests whose `Host` is a known name, which stops DNS-rebinding pages. Commands must be JSON sent from the panel's own origin, which stops other sites' forms. Responses carry a strict Content-Security-Policy. To open it from another machine, set `web_host:=0.0.0.0 web_allowed_hosts:=<that name>`. There is no login, so only do that on a network you trust.
 
 ## Tests and CI
 
 ```bash
 pip install pytest
 python -m pytest        # planner and executor logic, no model or simulator needed (the Nav2 adapter tests need ROS)
-bash scripts/test.sh    # inside the built ROS workspace (251 pass in CI)
+bash scripts/test.sh    # inside the built ROS workspace (333 pass)
+node --test "src/llm_commander_web/test/js/*.test.mjs"   # the web page's logic
 ```
 
 The planner tests use a scripted stand-in for the model. The Ollama client is tested against a throwaway local HTTP server.
 
 GitHub Actions runs three jobs on every push:
 
-1. **Logic tests**, no ROS: planner, validator, scoring, gate, fake model.
-2. **ROS 2 Jazzy**: builds the workspace, runs the whole suite (including the Nav2 adapter), then runs `scripts/ci_e2e.sh`: the real simulator, Nav2, commander and `ask` together, with `scripts/fake_ollama.py` standing in for the model. It checks driving, a plan with a wait, speaking, turning, a refusal, stop with nothing running, **stop while moving**, and the busy refusal.
-3. **Docker**: validates the compose file, builds the image, checks that it contains all four packages, then runs the same `scripts/ci_e2e.sh` **inside the shipped image**, so the image itself is tested, not just built.
+1. **Logic tests**, no ROS: planner, validator, scoring, gate, fake model, and the web panel's server (HTTP API, event stream, the host, origin and content-type checks). Node's built-in test runner covers the page's drawing maths and log formatting. ShellCheck covers every script.
+2. **ROS 2 Jazzy**: builds the workspace, runs the whole suite (including the Nav2 adapter), then runs `scripts/ci_e2e.sh`: the real simulator, Nav2, commander, web panel and `ask` together, with `scripts/fake_ollama.py` standing in for the model. It checks the web panel through its API (`scripts/web_check.py`: map, places, pose, a command followed over the event stream until the robot arrives, a cross-origin command refused). It then uses the panel in **headless Chromium** (`scripts/web_browser_check.py`: click a place, send, Stop, phone width, dark mode, no console errors). Finally it checks driving, a plan with a wait, speaking, turning, a refusal, stop with nothing running, **stop while moving**, and the busy refusal.
+3. **Docker**: validates the compose file, builds the image, checks that it contains all five packages, then runs the same `scripts/ci_e2e.sh` **inside the shipped image** (without the browser), so the image itself is tested, not just built.
 
 `scripts/fake_ollama.py` is a keyword-rule stub, not a language model. It exists so the whole stack can be tested on a machine with no model.
 
@@ -159,8 +173,9 @@ What this shows:
 - [x] **M2: executor.** `execute_command` action server that runs plans through Nav2 on a simulated TurtleBot3, with per-step feedback.
 - [x] **M3: stop, failures, CLI.** Stop and Ctrl+C while moving, reasons for failed steps, a `ask` command-line tool.
 - [x] **M4: evaluation.** 57 hand-written commands scored for plan accuracy, refusals and speed ([results](eval/results.md)).
-- [x] **M5: packaging.** CI with an end-to-end run, Docker image and compose file, a replay GIF of a recorded run, a guided live demo with RViz (`scripts/demo.sh`).
-- [ ] **Later:** Gazebo with physics, a larger model comparison, a web panel.
+- [x] **M5: packaging.** CI with an end-to-end run, Docker image and compose file, a replay GIF of a recorded run, a guided live demo with RViz (`scripts/demo.sh`; `DEMO_AUTO=1` runs it straight through and checks every answer).
+- [x] **M6: web panel.** Live map, command box and Stop in the browser, tested through its API and in headless Chromium in CI.
+- [ ] **Later:** Gazebo with physics, a larger model comparison.
 
 Developed with ROS 2 Jazzy on Ubuntu 24.04 (WSL). Simulation uses Nav2's loopback simulator.
 

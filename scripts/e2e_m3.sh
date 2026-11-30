@@ -2,25 +2,23 @@
 # Live check of M3 against the loopback simulator and a real model:
 #   places, stop while moving, Ctrl+C cancel, busy refusal, blocked path.
 # Needs Ollama reachable and the workspace built.   bash scripts/e2e_m3.sh
-set -o pipefail
-cd "$(dirname "$0")/.."
+# No `set -o pipefail`: `grep -q` closes a pipe early, which would make a successful match look like a failure.
+cd "$(dirname "$0")/.." || exit 1
 ROOT=$(pwd)
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
 export TURTLEBOT3_MODEL=waffle
 OUT=/tmp/m3_out; mkdir -p $OUT
 
-cleanup() { pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null; pkill -f loopback_simulator 2>/dev/null; pkill -f component_container 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null; pkill -f map_server 2>/dev/null; pkill -f "llm_commander_executor/ask" 2>/dev/null; true; }
+source scripts/lib.sh
+cleanup() { stop_stack; }
+
 
 start() {  # start [places_file]
   cleanup; sleep 2
-  if [ -n "$1" ]; then ros2 launch llm_commander_bringup sim.launch.py places_file:="$1" > $OUT/launch.log 2>&1 &
-  else ros2 launch llm_commander_bringup sim.launch.py > $OUT/launch.log 2>&1 & fi
-  for _ in $(seq 1 60); do
-    ros2 action list 2>/dev/null | grep -q "^/execute_command$" && ros2 action list 2>/dev/null | grep -q "^/navigate_to_pose$" && break
-    sleep 2
-  done
-  sleep 14
+  local args=()
+  [ -n "$1" ] && args=(places_file:="$1")
+  start_stack "$OUT/launch.log" "${args[@]}" || { cleanup; exit 1; }
 }
 
 where() { python3 "$ROOT/scripts/odom_probe.py" 2>/dev/null; }

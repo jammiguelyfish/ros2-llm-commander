@@ -6,15 +6,22 @@ on:
 
 jobs:
   python:
-    name: Planner and executor logic (no ROS)
+    name: Logic tests, web panel and ShellCheck (no ROS)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install pytest pyyaml
       - run: python -m pytest -q
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Web panel logic (Node's built-in test runner)
+        run: node --test "src/llm_commander_web/test/js/*.test.mjs"
+      - name: ShellCheck the scripts
+        run: shellcheck -x -S warning -e SC1091 scripts/*.sh
 
   ros:
     name: ROS 2 Jazzy build, tests and end-to-end run
@@ -24,7 +31,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Nav2 and test tools
         run: |
           apt-get update
@@ -36,20 +43,36 @@ jobs:
         run: bash scripts/build.sh
       - name: Unit tests inside ROS (includes the Nav2 adapter)
         run: bash scripts/test.sh
-      - name: End to end with a fake model (simulator + commander + ask)
+      - name: Headless Chromium for the web panel check
+        run: |
+          apt-get install -y --no-install-recommends python3-venv
+          python3 -m venv /opt/pw
+          /opt/pw/bin/pip install -r scripts/requirements-browser.txt
+          /opt/pw/bin/playwright install --with-deps chromium
+      - name: End to end with a fake model (simulator + commander + web panel + ask)
+        env:
+          BROWSER_PYTHON: /opt/pw/bin/python
+          PANEL_SCREENSHOT: /tmp/web_panel.png
         run: bash scripts/ci_e2e.sh
+      - name: Keep the panel screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-panel-screenshot
+          path: /tmp/web_panel.png
+          if-no-files-found: ignore
 
   docker:
     name: Docker image, end to end inside it
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compose file is valid
         run: docker compose config --quiet
       - run: docker build -t ros2-llm-commander .
-      - name: Image contains all four packages
+      - name: Image contains all five packages
         run: |
-          count=$(docker run --rm ros2-llm-commander ros2 pkg list | grep -cE '^llm_commander_(planner|interfaces|executor|bringup)$')
-          echo "found $count of 4 packages"; test "$count" -eq 4
-      - name: End to end inside the image (simulator + commander + ask, fake model)
+          count=$(docker run --rm ros2-llm-commander ros2 pkg list | grep -cE '^llm_commander_(planner|interfaces|executor|bringup|web)$')
+          echo "found $count of 5 packages"; test "$count" -eq 5
+      - name: End to end inside the image (simulator + commander + web panel + ask, fake model)
         run: docker run --rm -v "$PWD:/repo" -w /repo -e WS_SETUP=/ws/install/setup.bash ros2-llm-commander bash scripts/ci_e2e.sh

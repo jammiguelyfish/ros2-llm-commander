@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end check of the docker compose stack with the REAL model (Ollama in its own container):
-# builds and starts everything, waits for the robot to report healthy, then talks to it through `ask`.
+# builds and starts everything, waits for the robot to report healthy, then talks to it through the
+# web panel (from this machine, like a browser would) and through `ask`.
 #   bash scripts/docker_e2e.sh            # leaves the stack running
 #   DOWN=1 bash scripts/docker_e2e.sh     # stops it afterwards (the model volume is kept)
 # The model answers on CPU inside Docker, so expect a few seconds per command.
+# PYTHON picks the interpreter for the panel check (default python3; on Windows use PYTHON=python).
 # Only commands the default model reliably gets right are used; the evaluation covers model quality.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 # Git Bash on Windows rewrites arguments that look like paths (/entrypoint.sh); turn that off.
 export MSYS_NO_PATHCONV=1
 FAILED=0
@@ -38,6 +40,11 @@ if [ "$STATUS" != "healthy" ]; then
 fi
 
 if docker compose exec -T ollama ollama list | grep -q "qwen2.5:1.5b-instruct"; then pass "model downloaded into the ollama volume"; else fail "model missing"; fi
+
+echo "=== the web panel, from this machine"
+BOUND=$(docker compose port robot 8080 | tr -d '\r')
+if [ "$BOUND" = "127.0.0.1:8080" ]; then pass "panel published on localhost only"; else fail "panel published on '$BOUND'"; fi
+"${PYTHON:-python3}" scripts/web_check.py --port 8080 --place office || FAILED=1
 
 t_ask "drive with the real model"   0 "ok: Done."           "go to the kitchen"
 t_ask "a plan with a wait"          0 "ok: Done."           "go to the office, wait 2 seconds, then go to the dock"

@@ -1,5 +1,5 @@
 # The Nav2 loopback simulator, the commander and the ask tool in one image. Ollama runs separately
-# (see docker-compose.yml). No GUI: use `ask` to talk to the robot.
+# (see docker-compose.yml). Talk to the robot with `ask`, or open the web panel on port 8080.
 FROM ros:jazzy-ros-base
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -20,4 +20,7 @@ RUN chmod +x /entrypoint.sh \
 USER robot
 ENV TURTLEBOT3_MODEL=waffle
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["ros2", "launch", "llm_commander_bringup", "sim.launch.py"]
+EXPOSE 8080
+# Inside the container the panel must listen on all interfaces; docker-compose.yml publishes it on the
+# host's localhost only.
+CMD ["ros2", "launch", "llm_commander_bringup", "sim.launch.py", "web_host:=0.0.0.0"]

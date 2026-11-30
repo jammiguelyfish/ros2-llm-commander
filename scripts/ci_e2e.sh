@@ -4,10 +4,13 @@
 #   bash scripts/ci_e2e.sh
 # Inside the Docker image the workspace lives elsewhere; point at it with WS_SETUP:
 #   docker run --rm -v "$PWD:/repo" -w /repo -e WS_SETUP=/ws/install/setup.bash ros2-llm-commander bash scripts/ci_e2e.sh
+# Optional: WEB_PORT (default 8080), BROWSER_PYTHON (a Python with Playwright, adds the browser check),
+# PANEL_SCREENSHOT (where the browser check saves a screenshot).
 # Exits 0 only if every check passes.
 # No `set -o pipefail`: `grep -q` closes a pipe early, which would make a successful match look like a failure.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 source /opt/ros/jazzy/setup.bash
+# shellcheck source=/dev/null
 source "${WS_SETUP:-install/setup.bash}"
 export TURTLEBOT3_MODEL=waffle
 OUT=${CI_E2E_DIR:-/tmp/ci_e2e}
@@ -18,14 +21,11 @@ LONG="go to the office, then the living room, then the kitchen, then the dock"
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; FAILED=1; }
 
+source scripts/lib.sh
+
 cleanup() {
   [ -n "$FAKE" ] && kill "$FAKE" 2>/dev/null
-  pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null
-  pkill -f commander_node 2>/dev/null
-  pkill -f loopback_simulator 2>/dev/null
-  pkill -f component_container 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null
-  pkill -f map_server 2>/dev/null
-  true
+  stop_stack
 }
 trap cleanup EXIT
 
@@ -44,6 +44,7 @@ wait_for() {
   return 1
 }
 
+WEB_PORT=${WEB_PORT:-8080}
 PORT=${FAKE_OLLAMA_PORT:-11434}   # change it if a real Ollama already uses 11434
 export OLLAMA_BASE_URL=http://127.0.0.1:$PORT
 python3 scripts/fake_ollama.py --port "$PORT" > "$OUT/fake_ollama.log" 2>&1 &
@@ -51,24 +52,7 @@ FAKE=$!
 
 # Start the simulator and wait for Nav2. If it has not come up after about two minutes, start over:
 # a slow or stuck start on a busy CI machine should not fail the build by itself.
-READY=0
-for attempt in 1 2 3; do
-  echo "starting the simulator (attempt $attempt)..."
-  ros2 launch llm_commander_bringup sim.launch.py > "$OUT/launch.log" 2>&1 &
-  for _ in $(seq 1 60); do
-    state=$(timeout 5 ros2 lifecycle get /bt_navigator 2>/dev/null)
-    actions=$(timeout 10 ros2 action list 2>/dev/null)
-    if [[ $state == active* && $actions == *"/execute_command"* ]]; then READY=1; break; fi
-    sleep 2
-  done
-  [ "$READY" -eq 1 ] && break
-  echo "Nav2 did not become active; log tail:"; tail -15 "$OUT/launch.log"
-  pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null
-  pkill -f loopback_simulator 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null; pkill -f map_server 2>/dev/null
-  sleep 5
-done
-if [ "$READY" -ne 1 ]; then echo "FAIL: Nav2 did not become active after 3 attempts"; exit 1; fi
-sleep 3
+start_stack "$OUT/launch.log" web_port:="$WEB_PORT" || { echo "FAIL: Nav2 did not become active"; exit 1; }
 
 # The ros2 CLI is occasionally slow to discover a node on a loaded machine, so try a few times.
 timeout_param=""
@@ -79,8 +63,17 @@ for _ in 1 2 3; do
 done
 if [[ $timeout_param == *"value is: 500"* ]]; then pass "Nav2 server timeout raised by the launch file"; else fail "Nav2 server timeout not applied (got: '${timeout_param:-no answer}')"; fi
 
+echo "=== web panel"
+python3 scripts/web_check.py --port "$WEB_PORT" --place kitchen || FAILED=1
+# The same panel in a headless browser, when a Python with Playwright is given
+# (see scripts/requirements-browser.txt). CI sets it; the Docker image has no browser.
+if [ -n "$BROWSER_PYTHON" ]; then
+  echo "=== web panel in a browser"
+  "$BROWSER_PYTHON" scripts/web_browser_check.py --port "$WEB_PORT" --place office ${PANEL_SCREENSHOT:+--screenshot "$PANEL_SCREENSHOT"} || FAILED=1
+fi
+
 t_ask "drive to one place"        0 "ok: Done."           go to the kitchen
-t_ask "plan with a wait"          0 "[2/3] wait 2 s"      go to the office, wait 2 seconds, then go to the dock
+t_ask "plan with a wait"          0 "[2/3] wait 2 s"      "go to the office, wait 2 seconds, then go to the dock"
 t_ask "speak"                     0 "ok: Done."           say hello
 t_ask "turn and drive"            0 "ok: Done."           turn left 90 degrees and go to the dock
 t_ask "refuse what it cannot do"  1 "refused:"            open the door
