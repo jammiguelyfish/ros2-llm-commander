@@ -8,7 +8,7 @@ export TURTLEBOT3_MODEL=waffle
 DELAY=${1:-3}
 LOG=/tmp/diag_launch.log
 
-cleanup() { pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null; pkill -f loopback_simulator 2>/dev/null; pkill -f component_container 2>/dev/null; pkill -f map_server 2>/dev/null; true; }
+cleanup() { pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null; pkill -f loopback_simulator 2>/dev/null; pkill -f component_container 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null; pkill -f map_server 2>/dev/null; true; }
 cleanup; sleep 2
 ros2 launch llm_commander_bringup sim.launch.py > $LOG 2>&1 &
 # wait for the commander's action server only, not for Nav2

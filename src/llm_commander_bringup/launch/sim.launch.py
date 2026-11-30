@@ -21,10 +21,17 @@ def generate_launch_description():
         DeclareLaunchArgument("use_rviz", default_value="False", description="Open RViz"),
         DeclareLaunchArgument("places_file", default_value=os.path.join(bringup, "config", "places.yaml")),
         DeclareLaunchArgument("model", default_value="", description="Ollama model (default: qwen2.5:1.5b-instruct)"),
+        # Nav2 normally loads its nodes into one "composition" container through a ROS service. When that
+        # service response is lost, the container stops loading nodes and navigation never starts (seen
+        # intermittently under WSL). One process per node avoids the fragile step and starts reliably.
+        DeclareLaunchArgument("use_composition", default_value="False", description="Run Nav2 nodes in one container"),
         SetEnvironmentVariable("TURTLEBOT3_MODEL", "waffle"),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(nav2, "launch", "tb3_loopback_simulation.launch.py")),
-            launch_arguments={"use_rviz": LaunchConfiguration("use_rviz")}.items(),
+            launch_arguments={
+                "use_rviz": LaunchConfiguration("use_rviz"),
+                "use_composition": LaunchConfiguration("use_composition"),
+            }.items(),
         ),
         Node(
             package="llm_commander_executor",

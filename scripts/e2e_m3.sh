@@ -10,7 +10,7 @@ source install/setup.bash
 export TURTLEBOT3_MODEL=waffle
 OUT=/tmp/m3_out; mkdir -p $OUT
 
-cleanup() { pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null; pkill -f loopback_simulator 2>/dev/null; pkill -f component_container 2>/dev/null; pkill -f map_server 2>/dev/null; pkill -f "llm_commander_executor/ask" 2>/dev/null; true; }
+cleanup() { pkill -f "ros2 launch llm_commander_bringup" 2>/dev/null; pkill -f commander_node 2>/dev/null; pkill -f loopback_simulator 2>/dev/null; pkill -f component_container 2>/dev/null; pkill -f /opt/ros/jazzy/lib/nav2_ 2>/dev/null; pkill -f map_server 2>/dev/null; pkill -f "llm_commander_executor/ask" 2>/dev/null; true; }
 
 start() {  # start [places_file]
   cleanup; sleep 2

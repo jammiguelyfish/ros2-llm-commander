@@ -1,0 +1,35 @@
+# Robot + Ollama, with the model downloaded on first start.
+#   docker compose up --build -d
+#   docker compose exec robot /entrypoint.sh ros2 run llm_commander_executor ask "go to the kitchen"
+#   docker compose down            (add -v to also delete the downloaded model)
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  model:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "qwen2.5:1.5b-instruct"]
+    restart: "no"
+
+  robot:
+    build: .
+    depends_on:
+      model:
+        condition: service_completed_successfully
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+
+volumes:
+  ollama-models:
