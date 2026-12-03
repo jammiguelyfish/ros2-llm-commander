@@ -55,16 +55,26 @@ def place_on_screen(page, name):
     )
 
 
-def drawn_pixels(page):
-    return page.evaluate(
-        """() => {
-            const c = document.getElementById('map');
-            const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-            let n = 0;
-            for (let i = 3; i < data.length; i += 4) if (data[i] > 0) n++;
-            return n;
-        }"""
-    )
+COUNT_DRAWN = """() => {
+    const c = document.getElementById('map');
+    const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) n++;
+    return n;
+}"""
+
+
+def drawn_pixels(page, minimum=5000, seconds=10):
+    """Painted pixels on the map canvas, waiting up to `seconds` for at least `minimum`.
+
+    The page hides its "waiting for the map" hint one animation frame before it draws,
+    so an immediate count can see an empty canvas.
+    """
+    try:
+        page.wait_for_function(f"() => ({COUNT_DRAWN})() > {minimum}", timeout=seconds * 1000)
+    except PlaywrightError:
+        pass  # report the count we have; the caller's check fails
+    return page.evaluate(COUNT_DRAWN)
 
 
 def log_count(page, text):
@@ -98,7 +108,8 @@ def main(argv=None) -> int:
         try:
             page.goto(url)
             page.locator("#map-hint").wait_for(state="hidden", timeout=60_000)
-            check(drawn_pixels(page) > 5000, "map, places and robot are drawn", f"{drawn_pixels(page)} pixels")
+            pixels = drawn_pixels(page)
+            check(pixels > 5000, "map, places and robot are drawn", f"{pixels} pixels")
             page.locator("#ready", has_text="commander ready").wait_for(timeout=60_000)
             check(True, "status shows the commander is ready")
             check(page.locator("#link").inner_text() == "connected", "live connection", page.locator("#link").inner_text())
@@ -142,7 +153,8 @@ def main(argv=None) -> int:
             dark = page.evaluate("getComputedStyle(document.body).backgroundColor")
             check(light != dark, "dark mode changes the colours", f"{light} vs {dark}")
             page.locator("#map-hint").wait_for(state="hidden")
-            check(drawn_pixels(page) > 5000, "map is redrawn in dark mode")
+            pixels = drawn_pixels(page)
+            check(pixels > 5000, "map is redrawn in dark mode", f"{pixels} pixels")
         except PlaywrightError as error:
             check(False, "panel interaction", str(error).splitlines()[0])
         finally:
